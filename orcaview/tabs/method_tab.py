@@ -1,7 +1,8 @@
 from PyQt6.QtWidgets import (
-    QWidget, QFormLayout, QComboBox, QStackedWidget, QLabel
+    QWidget, QFormLayout, QVBoxLayout, QComboBox, QStackedWidget, QLabel, QGroupBox
 )
 from .. import config
+from ..method_info import evaluate_method_combination
 
 
 class MethodTab(QWidget):
@@ -162,8 +163,43 @@ class MethodTab(QWidget):
         self.no_options_pane = QWidget()
         self.method_stack.addWidget(self.no_options_pane)
 
-        # Connect method selection to pane switching
+        # ------------------------------------------------------------------
+        # Intelligent Evaluation Panel
+        # ------------------------------------------------------------------
+        self.eval_group = QGroupBox("Intelligent Evaluation")
+        self.eval_layout = QFormLayout(self.eval_group)
+        
+        self.eval_grade_label = QLabel()
+        self.eval_grade_label.setWordWrap(True)
+        self.eval_layout.addRow("Overall Grade:", self.eval_grade_label)
+
+        self.eval_cost_label = QLabel()
+        self.eval_layout.addRow("Computational Cost:", self.eval_cost_label)
+
+        self.eval_accuracy_label = QLabel()
+        self.eval_layout.addRow("Accuracy / Confidence:", self.eval_accuracy_label)
+
+        self.eval_size_label = QLabel()
+        self.eval_layout.addRow("System Size Limit:", self.eval_size_label)
+
+        self.eval_warnings_label = QLabel()
+        self.eval_warnings_label.setWordWrap(True)
+        self.eval_layout.addRow("Warnings:", self.eval_warnings_label)
+
+        self.eval_improvements_label = QLabel()
+        self.eval_improvements_label.setWordWrap(True)
+        self.eval_layout.addRow("Recommendations:", self.eval_improvements_label)
+
+        layout.addRow(self.eval_group)
+
+        # Connect signals for intelligent evaluation
         self.method_combo.currentTextChanged.connect(self._on_method_changed)
+        self.dft_functional_combo.currentTextChanged.connect(self._update_evaluation)
+        self.dft_basis_set_combo.currentTextChanged.connect(self._update_evaluation)
+        self.dispersion_combo.currentTextChanged.connect(self._update_evaluation)
+        
+        # Initial evaluation
+        self._update_evaluation()
 
     # ------------------------------------------------------------------
     # Helpers
@@ -194,3 +230,51 @@ class MethodTab(QWidget):
             self.method_stack.setCurrentWidget(self.composite_pane)
         else:
             self.method_stack.setCurrentWidget(self.no_options_pane)
+        
+        self._update_evaluation()
+
+    def _update_evaluation(self):
+        method = self.method_combo.currentText()
+        if method != "DFT":
+            self.eval_group.setVisible(False)
+            return
+            
+        self.eval_group.setVisible(True)
+        functional = self.dft_functional_combo.currentText()
+        basis = self.dft_basis_set_combo.currentText()
+        dispersion = self.dispersion_combo.currentText()
+        
+        eval_data = evaluate_method_combination(functional, basis, dispersion)
+        if not eval_data:
+            self.eval_grade_label.setText("<i>Please select valid options...</i>")
+            self.eval_cost_label.setText("")
+            self.eval_accuracy_label.setText("")
+            self.eval_size_label.setText("")
+            self.eval_warnings_label.setText("")
+            self.eval_improvements_label.setText("")
+            return
+            
+        # Format grade with colors
+        grade = eval_data.get("overall_grade", "C")
+        grade_color = "black"
+        if grade.startswith("A"): grade_color = "green"
+        elif grade.startswith("B"): grade_color = "blue"
+        elif grade.startswith("C"): grade_color = "orange"
+        else: grade_color = "red"
+        
+        self.eval_grade_label.setText(f"<b style='color:{grade_color}; font-size:14px'>{grade}</b>")
+        self.eval_cost_label.setText(eval_data.get("computational_cost", ""))
+        self.eval_accuracy_label.setText(f"{eval_data.get('accuracy_level', '')} ({eval_data.get('confidence', '')} confidence)")
+        self.eval_size_label.setText(eval_data.get("system_size_limit", ""))
+        
+        warnings = eval_data.get("warnings", [])
+        if warnings:
+            self.eval_warnings_label.setText(f"<span style='color:red'>• " + "<br>• ".join(warnings) + "</span>")
+        else:
+            self.eval_warnings_label.setText("<span style='color:green'>None</span>")
+            
+        improvements = eval_data.get("improvements", [])
+        if improvements:
+            self.eval_improvements_label.setText(f"<span style='color:blue'>• " + "<br>• ".join(improvements) + "</span>")
+        else:
+            self.eval_improvements_label.setText("None")

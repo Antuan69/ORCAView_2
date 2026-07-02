@@ -1,5 +1,6 @@
 import sys
 import os
+import time
 import traceback
 import threading
 
@@ -13,7 +14,6 @@ from rdkit import Chem
 from rdkit.Chem import Draw, AllChem
 
 from . import config
-from .logger import logger
 from .tabs.job_type_tab import JobTypeTab
 from .tabs.method_tab import MethodTab
 from .tabs.solvation_tab import SolvationTab
@@ -21,6 +21,7 @@ from .tabs.advanced_options_tab import AdvancedOptionsTab
 from .tabs.coordinates_tab import CoordinatesTab
 from .tabs.submission_tab import SubmissionTab
 from .tabs.input_blocks_tab import InputBlocksTab
+from .tabs.compound_tab import CompoundTab
 from .job_queue import JobQueueManager, OrcaJob
 from .job_queue_tab import JobQueueTab
 from .menu import MainMenu
@@ -51,8 +52,10 @@ class MainWindow(QMainWindow):
 
         # Instantiate tab widgets using data from config.py
         self.job_type_tab = JobTypeTab(config.JOB_TYPES)
+        # METHODS includes the new 'Composite (3c)' entry
+        all_methods = config.METHODS + ["Composite (3c)"]
         self.method_tab = MethodTab(
-            config.METHODS, config.DFT_FUNCTIONALS, config.BASIS_SETS, 
+            all_methods, config.DFT_FUNCTIONALS, config.BASIS_SETS,
             config.SEMIEMPIRICAL_METHODS, config.XTB_METHODS
         )
         self.solvation_tab = SolvationTab()
@@ -60,6 +63,7 @@ class MainWindow(QMainWindow):
         self.coordinates_tab = CoordinatesTab()
         self.input_blocks_tab = InputBlocksTab()
         self.submission_tab = SubmissionTab(self.settings)
+        self.compound_tab = CompoundTab()
 
         # Ensure solvation models are filtered for the initial method
         initial_method = self.method_tab.method_combo.currentText()
@@ -73,6 +77,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.solvation_tab, "Solvation")
         self.tabs.addTab(self.advanced_options_tab, "Advanced")
         self.tabs.addTab(self.input_blocks_tab, "Input Blocks")
+        self.tabs.addTab(self.compound_tab, "Workflow")
         self.tabs.addTab(self.submission_tab, "Submission")
         self.tabs.addTab(self.job_queue_tab, "Job Queue")
 
@@ -126,6 +131,8 @@ class MainWindow(QMainWindow):
         self.submission_tab.orca_path_button.clicked.connect(self._browse_for_orca_executable)
         # Save ORCA path when manually entered
         self.submission_tab.orca_path_input.textChanged.connect(self._save_orca_path)
+        # Compound tab — when the user clicks Generate Full Input, push to Submission
+        self.compound_tab.compound_ready.connect(self._on_compound_ready)
 
     def _browse_for_prepared_input_file(self):
         file_path, _ = QFileDialog.getOpenFileName(self, "Select Prepared ORCA Input File", "", "ORCA Input Files (*.inp);;All Files (*)")
@@ -189,7 +196,7 @@ class MainWindow(QMainWindow):
                 rdDetermineBonds.DetermineConnectivity(mol)
                 Chem.SanitizeMol(mol)
             except Exception as bond_error:
-                logger.debug(f"Could not infer bonds: {bond_error}")
+                print(f"Could not infer bonds: {bond_error}")
                 # Fallback to the molecule without bonds if inference fails
 
             self._update_ui_with_molecule(mol)
@@ -218,7 +225,7 @@ class MainWindow(QMainWindow):
             pixmap.loadFromData(buffer.data(), "PNG")
             self.coordinates_tab.mol_image_label.setPixmap(pixmap)
         except Exception as e:
-            logger.error(f"Failed to generate 2D depiction: {e}")
+            print(f"Failed to generate 2D depiction: {e}")
             self.coordinates_tab.mol_image_label.setText("2D depiction failed.")
 
         # Update 3D coordinates text
@@ -289,8 +296,29 @@ class MainWindow(QMainWindow):
             else:
                 basis_set = ""
 
+            # Dispersion correction (DFT only)
+            dispersion = ""
+            if method == "DFT":
+                disp_val = self.method_tab.dispersion_combo.currentText()
+                if disp_val and disp_val not in ("None", ""):
+                    dispersion = disp_val
+
+            # gCP correction
+            gcp_keyword = ""
+            if method == "DFT":
+                gcp_val = self.method_tab.dft_gcp_combo.currentText()
+                if gcp_val and gcp_val != "None":
+                    gcp_keyword = f"GCP({gcp_val})"
+            elif method == "HF":
+                gcp_val = self.method_tab.hf_gcp_combo.currentText()
+                if gcp_val and gcp_val != "None":
+                    gcp_keyword = f"GCP({gcp_val})"
+
             se_method = self.method_tab.semiempirical_combo.currentText()
             xtb_method = self.method_tab.xtb_combo.currentText()
+            # Composite method
+            composite_method = self.method_tab.composite_method_combo.currentText()
+
             solvation_model = self.solvation_tab.solvation_model_combo.currentText()
             solvent = self.solvation_tab.solvent_combo.currentText()
             other_keywords = self.advanced_options_tab.other_keywords_input.text()
@@ -299,24 +327,45 @@ class MainWindow(QMainWindow):
             nprocs = self.advanced_options_tab.nprocs_input.value()
             memory = self.advanced_options_tab.memory_input.text()
             coords_text = self.coordinates_tab.coordinates_input.toPlainText().strip()
-            # Compose keywords
-            keyword_parts = [config.JOB_TYPES.get(job_type, "")]
-            if method == "DFT":
-                keyword_parts.append(dft_functional if not dft_functional.startswith("---") else "")
-                keyword_parts.append(basis_set if not basis_set.startswith("---") else "def2-SVP")
-            elif method == "HF":
-                keyword_parts.append("HF")
-                keyword_parts.append(basis_set if not basis_set.startswith("---") else "def2-SVP")
-            elif method == "Semiempirical":
-                keyword_parts.append(config.SEMIEMPIRICAL_METHODS.get(se_method, ""))
-            elif method == "xTB":
-                keyword_parts.append(config.XTB_METHODS.get(xtb_method, ""))
-            if solvation_model and solvation_model != "None":
-                model_keyword = "CPCM" if solvation_model == "CPCMC" else solvation_model
-                if solvent:
-                    keyword_parts.append(f"{model_keyword}({solvent})")
+
+            # Compose keyword line
+            keyword_parts = []
+
+            if method == "Composite (3c)":
+                # Composite methods are self-contained single keywords — no job type prefix
+                keyword_parts.append(composite_method)
+            else:
+                # Normal job type prefix
+                job_kw = config.JOB_TYPES.get(job_type, "")
+                if job_kw:
+                    keyword_parts.append(job_kw)
+
+                if method == "DFT":
+                    if not dft_functional.startswith("--"):
+                        keyword_parts.append(dft_functional)
+                    keyword_parts.append(basis_set if not basis_set.startswith("--") else "def2-SVP")
+                    if dispersion:
+                        keyword_parts.append(dispersion)
+                    if gcp_keyword:
+                        keyword_parts.append(gcp_keyword)
+                elif method == "HF":
+                    keyword_parts.append("HF")
+                    keyword_parts.append(basis_set if not basis_set.startswith("--") else "def2-SVP")
+                    if gcp_keyword:
+                        keyword_parts.append(gcp_keyword)
+                elif method == "Semi-Empirical":
+                    keyword_parts.append(config.SEMIEMPIRICAL_METHODS.get(se_method, ""))
+                elif method == "xTB":
+                    keyword_parts.append(config.XTB_METHODS.get(xtb_method, ""))
+
+                if solvation_model and solvation_model != "None":
+                    model_keyword = "CPCM" if solvation_model == "CPCMC" else solvation_model
+                    if solvent:
+                        keyword_parts.append(f"{model_keyword}({solvent})")
+
             if other_keywords:
                 keyword_parts.extend(other_keywords.split())
+
             generator.set_keywords([part for part in keyword_parts if part])
             generator.set_charge_and_multiplicity(charge, multiplicity)
             coordinates = []
@@ -351,6 +400,18 @@ class MainWindow(QMainWindow):
             import traceback
             tb = traceback.format_exc()
             QMessageBox.critical(self, "Input Generation Error", f"An error occurred while generating the input file:\n{e}\n\n{tb}")
+
+    def _on_compound_ready(self, compound_input: str):
+        """Called when the Compound tab emits a completed script — push to Submission tab."""
+        self.submission_tab.output_text.setReadOnly(False)
+        self.submission_tab.output_text.setFont(QFont("Courier New", 10))
+        self.submission_tab.output_text.setPlainText(compound_input)
+        # Switch to Submission tab so the user sees the result
+        for i in range(self.tabs.count()):
+            if self.tabs.tabText(i) == "Submission":
+                self.tabs.setCurrentIndex(i)
+                break
+        self.signals.input_generated.emit(compound_input)
 
     def _open_3d_viewer(self):
         if self.current_molecule:
@@ -395,11 +456,11 @@ class MainWindow(QMainWindow):
                     bat_path = os.path.join(current_dir, filename)
                     try:
                         os.remove(bat_path)
-                        logger.debug(f"Cleaned up old batch file: {filename}")
+                        print(f"Cleaned up old batch file: {filename}")
                     except Exception as e:
-                        logger.warning(f"Could not remove {filename}: {e}")
+                        print(f"Could not remove {filename}: {e}")
         except Exception as e:
-            logger.error(f"Error during batch file cleanup: {e}")
+            print(f"Error during batch file cleanup: {e}")
 
     def _set_application_icon(self):
         """Set the application icon for window and taskbar."""
@@ -415,11 +476,11 @@ class MainWindow(QMainWindow):
                 # Also set for the application (taskbar)
                 from PyQt6.QtWidgets import QApplication
                 QApplication.instance().setWindowIcon(icon)
-                logger.debug(f"Application icon set from: {icon_path}")
+                print(f"Application icon set from: {icon_path}")
             else:
-                logger.warning(f"Icon file not found at: {icon_path}")
+                print(f"Icon file not found at: {icon_path}")
         except Exception as e:
-            logger.error(f"Failed to set application icon: {e}")
+            print(f"Failed to set application icon: {e}")
 
     def _toggle_paste_xyz_input(self):
         paste_input = self.coordinates_tab.xyz_paste_input
@@ -511,7 +572,7 @@ class MainWindow(QMainWindow):
         if method == "xTB":
             models = config.SOLVATION_MODELS.get("xTB", [])
             relevant_models = {"xTB": models}
-        elif method in ["DFT", "HF", "Semiempirical"]:
+        elif method in ["DFT", "HF", "Semi-Empirical"]:
             models = config.SOLVATION_MODELS.get("Other", [])
             relevant_models = {"Other": models}
         else:

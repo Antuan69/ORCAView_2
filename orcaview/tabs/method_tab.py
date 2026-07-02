@@ -1,6 +1,8 @@
-from PyQt6.QtWidgets import QWidget, QFormLayout, QComboBox, QStackedWidget, QTextEdit, QVBoxLayout, QLabel
-from PyQt6.QtCore import Qt
-from ..method_info import DFT_FUNCTIONAL_INFO, BASIS_SET_INFO, SEMIEMPIRICAL_INFO, XTB_INFO, DISPERSION_INFO, METHOD_RECOMMENDATIONS, evaluate_method_combination
+from PyQt6.QtWidgets import (
+    QWidget, QFormLayout, QComboBox, QStackedWidget, QLabel
+)
+from .. import config
+
 
 class MethodTab(QWidget):
     def __init__(self, methods, dft_functionals, basis_sets, semiempirical_methods, xtb_methods, parent=None):
@@ -13,331 +15,182 @@ class MethodTab(QWidget):
         self.method_stack = QStackedWidget()
         layout.addRow(self.method_stack)
 
+        # ------------------------------------------------------------------
         # DFT pane
+        # ------------------------------------------------------------------
         self.dft_pane = QWidget()
-        dft_main_layout = QVBoxLayout(self.dft_pane)
-        
-        # DFT controls
-        dft_controls = QWidget()
-        self.dft_layout = QFormLayout(dft_controls)
+        self.dft_layout = QFormLayout(self.dft_pane)
         self.dft_functional_combo = QComboBox()
+        dft_functionals_grouped = {
+            "Local Functionals": [
+                "HFS", "LDA", "LSD", "VWN", "VWN5", "VWN3", "PWLDA"
+            ],
+            "GGA / meta-GGA Functionals": [
+                "BP86", "BLYP", "OLYP", "GLYP", "XLYP", "PW91", "MPWPW", "MPWLYP", "PBE", "RPBE", "REVPBE", "RPW86PBE", "PWP", "B97-3C",
+                "B97M-V", "B97M-D3BJ", "B97M-D4", "SCANFUNC", "RSCAN", "R2SCAN", "M06L", "TPSS", "REVTPSS", "R2SCAN-3C"
+            ],
+            "Hybrid Functionals": [
+                "B1LYP", "B3LYP", "B3LYP/G", "O3LYP", "X3LYP", "B1P86", "B3P86", "B3PW91", "PW1PW", "MPW1PW", "MPW1LYP", "PBE0", "REVPBE0", "REVPBE38", "BHANDHLYP", "M06", "M062X", "PW6B95", "TPSSH", "TPSS0", "R2SCANH", "R2SCAN0", "R2SCAN50", "PBEH-3C", "B3LYP-3C"
+            ],
+            "Double-Hybrid Functionals": [
+                "DSD-BLYP D3BJ", "DSD-BLYP/2013", "DSD-BLYP/2013 D3BJ", "DSD-PBEP86 D3BJ", "DSD-PBEP86/2013", "DSD-PBEP86/2013 D3BJ", "DSD-PBEB95", "DSD-PBEB95 D3BJ", "B2PLYP", "MPW2PLYP", "B2GP-PLYP", "B2K-PLYP", "B2T-PLYP", "B2NC-PLYP", "PWPB95", "PBE-QIDH", "PBE0-DH", "REVDSD-PBEP86/2021", "REVDSD-PBEP86-D4/2021", "REVDOD-PBEP86/2021", "REVDOD-PBEP86-D4/2021"
+            ]
+        }
         self.dft_functional_combo.clear()
-        for group, items in dft_functionals.items():
+        for group, items in dft_functionals_grouped.items():
             self.dft_functional_combo.addItem(f"-- {group} --")
             idx = self.dft_functional_combo.count() - 1
             self.dft_functional_combo.model().item(idx).setEnabled(False)
             self.dft_functional_combo.addItems(items)
 
         self.dft_basis_set_combo = QComboBox()
-        # Use basis sets from config.py
-        for group, items in basis_sets.items():
+        official_basis_sets = {
+            "Karlsruhe def2": [
+                "def2-SVP", "def2-SV(P)", "def2-TZVP", "def2-TZVP(-f)", "def2-TZVPP", "def2-QZVP", "def2-QZVPP",
+                "def2-SVPD", "def2-TZVPD", "def2-TZVPPD", "def2-QZVPD", "def2-QZVPPD",
+                "ma-def2-SVP", "ma-def2-SV(P)", "ma-def2-mSVP", "ma-def2-TZVP", "ma-def2-TZVP(-f)", "ma-def2-TZVPP", "ma-def2-QZVPP"
+            ],
+            "Ahlrichs": [
+                "SV", "SV(P)", "SVP", "TZV", "TZV(P)", "TZVP", "TZVPP", "QZVP", "QZVPP",
+                "def-SV(P)", "def-SVP", "def-TZVP", "def-TZVPP", "ma-def-TZVP",
+                "old-SV", "old-SV(P)", "old-SVP", "old-TZV", "old-TZV(P)", "old-TZVP", "old-TZVPP"
+            ],
+            "Pople": [
+                "STO-3G", "3-21G", "3-21GSP", "4-22GSP", "6-31G", "6-31G*", "m6-31G", "m6-31G*", "6-31G**", "6-31G(d)", "6-31G(d,p)", "6-31G(2d)", "6-31G(2d,p)", "6-31G(2d,2p)", "6-31G(2df)", "6-31G(2df,2p)", "6-31G(2df,2pd)", "6-31+G*", "6-31+G**", "6-31+G(d)", "6-31+G(d,p)", "6-31+G(2d)", "6-31+G(2d,p)", "6-31+G(2d,2p)", "6-31+G(2df)", "6-31+G(2df,2p)", "6-31+G(2df,2pd)", "6-31++G**", "6-31++G(d,p)", "6-31++G(2d,p)", "6-31++G(2d,2p)", "6-31++G(2df,2p)", "6-31++G(2df,2pd)", "6-311G", "6-311G*", "6-311G**", "6-311G(d)", "6-311G(d,p)", "6-311G(2d)", "6-311G(2d,p)", "6-311G(2d,2p)", "6-311G(2df)", "6-311G(2df,2p)", "6-311G(2df,2pd)", "6-311G(3df)", "6-311G(3df,3pd)", "6-311+G*", "6-311+G**", "6-311+G(d)", "6-311+G(d,p)", "6-311+G(2d)", "6-311+G(2d,p)", "6-311+G(2d,2p)", "6-311+G(2df)", "6-311+G(2df,2p)", "6-311+G(2df,2pd)", "6-311+G(3df)", "6-311+G(3df,2p)", "6-311+G(3df,3pd)", "6-311++G**", "6-311++G(d,p)", "6-311++G(2d,p)", "6-311++G(2d,2p)", "6-311++G(2df,2p)", "6-311++G(2df,2pd)", "6-311++G(3df,3pd)"
+            ]
+        }
+        for group, items in official_basis_sets.items():
             self.dft_basis_set_combo.addItem(f"-- {group} --")
-            idx = self.dft_basis_set_combo.count() - 1
-            self.dft_basis_set_combo.model().item(idx).setEnabled(False)
             self.dft_basis_set_combo.addItems(items)
 
         self.dft_layout.addRow("DFT Functional:", self.dft_functional_combo)
-        # DFT dispersion corrections dropdown
+
+        # Dispersion correction
         self.dispersion_combo = QComboBox()
         dispersion_methods = [
-            "None",  # No correction
-            "D2",    # Grimme D2
-            "D3",    # Grimme D3
-            "D3BJ",  # Grimme D3(BJ)
-            "D3ZERO",# Grimme D3(0)
-            "D4",    # Grimme D4
-            "VV10",  # Non-local VV10
-            "NOVDW"   # Explicitly disable dispersion corrections
+            "None",    # No correction
+            "D2",      # Grimme D2
+            "D3",      # Grimme D3 (defaults to BJ damping)
+            "D3BJ",    # Grimme D3(BJ) — recommended
+            "D3ZERO",  # Grimme D3(0) zero damping
+            "D4",      # Grimme D4 — most recent, includes 3-body
+            "VV10",    # Non-local VV10
+            "NOVDW",   # Explicitly disable dispersion corrections
         ]
         self.dispersion_combo.addItems(dispersion_methods)
         self.dft_layout.addRow("Dispersion Correction:", self.dispersion_combo)
         self.dft_layout.addRow("Basis Set:", self.dft_basis_set_combo)
-        
-        dft_main_layout.addWidget(dft_controls)
-        
-        # DFT Information viewer - positioned right after controls
-        self.dft_info_widget = self._create_info_viewer()
-        dft_main_layout.addWidget(self.dft_info_widget)
-        
-        # Connect DFT combo boxes to info updates
-        self.dft_functional_combo.currentTextChanged.connect(self._update_dft_info)
-        self.dft_basis_set_combo.currentTextChanged.connect(self._update_dft_info)
-        self.dispersion_combo.currentTextChanged.connect(self._update_dft_info)
-        
+
+        # gCP correction dropdown (DFT)
+        self.dft_gcp_combo = QComboBox()
+        self.dft_gcp_combo.addItems(config.GCP_DFT_LEVELS)
+        self.dft_layout.addRow("gCP (BSSE Correction):", self.dft_gcp_combo)
+
         self.method_stack.addWidget(self.dft_pane)
 
+        # ------------------------------------------------------------------
         # HF pane
+        # ------------------------------------------------------------------
         self.hf_pane = QWidget()
-        hf_main_layout = QVBoxLayout(self.hf_pane)
-        
-        # HF controls
-        hf_controls = QWidget()
-        self.hf_layout = QFormLayout(hf_controls)
+        self.hf_layout = QFormLayout(self.hf_pane)
         self.hf_method_combo = QComboBox()
         hf_methods = [
-            "RHF",  # Restricted Hartree-Fock
-            "UHF",  # Unrestricted Hartree-Fock
-            "ROHF", # Restricted Open-shell Hartree-Fock
+            "RHF",    # Restricted Hartree-Fock
+            "UHF",    # Unrestricted Hartree-Fock
+            "ROHF",   # Restricted Open-shell Hartree-Fock
             "CASSCF", # Complete Active Space SCF
-            "ROKS"   # Restricted Open-shell Kohn-Sham (for DFT, but appears in HF context)
+            "ROKS",   # Restricted Open-shell Kohn-Sham
         ]
         self.hf_method_combo.addItems(hf_methods)
         self.hf_basis_set_combo = QComboBox()
-        for group, items in basis_sets.items():
+        for group, items in official_basis_sets.items():
             self.hf_basis_set_combo.addItem(f"-- {group} --")
-            idx = self.hf_basis_set_combo.count() - 1
-            self.hf_basis_set_combo.model().item(idx).setEnabled(False)
             self.hf_basis_set_combo.addItems(items)
 
         self.hf_layout.addRow("HF Method:", self.hf_method_combo)
         self.hf_layout.addRow("Basis Set:", self.hf_basis_set_combo)
-        
-        hf_main_layout.addWidget(hf_controls)
-        
-        # HF Information viewer - positioned right after controls
-        self.hf_info_widget = self._create_info_viewer()
-        hf_main_layout.addWidget(self.hf_info_widget)
-        
-        # Connect HF combo box to info updates
-        self.hf_basis_set_combo.currentTextChanged.connect(self._update_hf_info)
-        
+
+        # gCP correction dropdown (HF)
+        self.hf_gcp_combo = QComboBox()
+        self.hf_gcp_combo.addItems(config.GCP_HF_LEVELS)
+        self.hf_layout.addRow("gCP (BSSE Correction):", self.hf_gcp_combo)
+
         self.method_stack.addWidget(self.hf_pane)
 
+        # ------------------------------------------------------------------
         # Semi-Empirical pane
+        # ------------------------------------------------------------------
         self.semi_pane = QWidget()
-        semi_main_layout = QVBoxLayout(self.semi_pane)
-        
-        # Semi-empirical controls
-        semi_controls = QWidget()
-        semi_layout = QFormLayout(semi_controls)
+        semi_layout = QFormLayout(self.semi_pane)
         self.semiempirical_combo = QComboBox()
-        # Populate with semiempirical methods from config.py
-        for method, keyword in semiempirical_methods.items():
-            self.semiempirical_combo.addItem(method)
+        semiempirical_keywords = [
+            "AM1", "PM3", "MNDO", "CNDO", "INDO", "ZINDO", "NDDO"
+        ]
+        self.semiempirical_combo.addItems(semiempirical_keywords)
         semi_layout.addRow("Semi-Empirical Method:", self.semiempirical_combo)
-        
-        semi_main_layout.addWidget(semi_controls)
-        
-        # Semi-empirical Information viewer - positioned right after controls
-        self.semi_info_widget = self._create_info_viewer()
-        semi_main_layout.addWidget(self.semi_info_widget)
-        
-        # Connect semi-empirical combo box to info updates
-        self.semiempirical_combo.currentTextChanged.connect(self._update_semi_info)
-        
         self.method_stack.addWidget(self.semi_pane)
 
+        # ------------------------------------------------------------------
         # xTB pane
+        # ------------------------------------------------------------------
         self.xtb_pane = QWidget()
-        xtb_main_layout = QVBoxLayout(self.xtb_pane)
-        
-        # xTB controls
-        xtb_controls = QWidget()
-        xtb_layout = QFormLayout(xtb_controls)
+        xtb_layout = QFormLayout(self.xtb_pane)
         self.xtb_combo = QComboBox()
-        # Populate with xTB methods from config.py
-        for method, keyword in xtb_methods.items():
-            self.xtb_combo.addItem(method)
+        xtb_keywords = ["GFN0-xTB", "GFN1-xTB", "GFN2-xTB", "GFN-FF"]
+        self.xtb_combo.addItems(xtb_keywords)
         xtb_layout.addRow("xTB Method:", self.xtb_combo)
-        
-        xtb_main_layout.addWidget(xtb_controls)
-        
-        # xTB Information viewer - positioned right after controls
-        self.xtb_info_widget = self._create_info_viewer()
-        xtb_main_layout.addWidget(self.xtb_info_widget)
-        
-        # Connect xTB combo box to info updates
-        self.xtb_combo.currentTextChanged.connect(self._update_xtb_info)
-        
         self.method_stack.addWidget(self.xtb_pane)
 
-        # Empty pane
+        # ------------------------------------------------------------------
+        # Composite (3c) pane
+        # ------------------------------------------------------------------
+        self.composite_pane = QWidget()
+        composite_layout = QFormLayout(self.composite_pane)
+        self.composite_method_combo = QComboBox()
+        self.composite_method_combo.addItems(config.COMPOSITE_METHODS)
+        composite_layout.addRow("3c Method:", self.composite_method_combo)
+
+        # Descriptions label (updates on selection)
+        self.composite_desc_label = QLabel()
+        self.composite_desc_label.setWordWrap(True)
+        composite_layout.addRow(self.composite_desc_label)
+        self._update_composite_desc(config.COMPOSITE_METHODS[0])
+        self.composite_method_combo.currentTextChanged.connect(self._update_composite_desc)
+        self.method_stack.addWidget(self.composite_pane)
+
+        # Empty fallback pane
         self.no_options_pane = QWidget()
         self.method_stack.addWidget(self.no_options_pane)
 
         # Connect method selection to pane switching
         self.method_combo.currentTextChanged.connect(self._on_method_changed)
 
-    def _create_info_viewer(self):
-        """Create an information viewer widget with dark theme styling."""
-        info_widget = QWidget()
-        info_layout = QVBoxLayout(info_widget)
-        info_layout.setContentsMargins(0, 8, 0, 0)  # Small top margin for spacing
-        
-        # Title label
-        title_label = QLabel("Method Information")
-        title_label.setStyleSheet("""
-            QLabel {
-                font-weight: bold; 
-                font-size: 12px; 
-                color: #ffffff;
-                background-color: transparent;
-                padding: 4px 8px;
-            }
-        """)
-        info_layout.addWidget(title_label)
-        
-        # Text area for information
-        info_text = QTextEdit()
-        info_text.setReadOnly(True)
-        info_text.setStyleSheet("""
-            QTextEdit {
-                background-color: #3c3c3c;
-                border: 1px solid #555555;
-                border-radius: 4px;
-                padding: 8px;
-                font-size: 12px;
-                line-height: 1.3;
-                color: #e0e0e0;
-                selection-background-color: #0078d4;
-            }
-            QScrollBar:vertical {
-                background-color: #2b2b2b;
-                width: 12px;
-                border-radius: 6px;
-            }
-            QScrollBar::handle:vertical {
-                background-color: #555555;
-                border-radius: 6px;
-                min-height: 20px;
-            }
-            QScrollBar::handle:vertical:hover {
-                background-color: #666666;
-            }
-        """)
-        info_text.setPlainText("Select a method to see detailed information about its properties, applicability, and recommendations.")
-        info_layout.addWidget(info_text)
-        
-        # Store reference to text widget
-        info_widget.text_widget = info_text
-        
-        return info_widget
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+    _COMPOSITE_DESCRIPTIONS = {
+        "HF-3c":     "HF + MINIX basis + D3(BJ) + gCP + SRB. Fastest 3c method, suitable for large systems and pre-screening.",
+        "B97-3c":    "B97-GGA + def2-mTZVP + D3(BJ)-ATM + SRB. Good accuracy for thermochemistry and transition metals.",
+        "r2SCAN-3c": "r²SCAN meta-GGA + def2-mTZVPP + D4 + gCP. 'Swiss Army Knife' — recommended general-purpose composite method.",
+        "PBEh-3c":   "PBEh hybrid (42% HF) + def2-mSVP + D3(BJ) + gCP. MP2-quality geometries at low cost.",
+        "B3LYP-3c":  "B3LYP + def2-mSVP + D3(BJ)-ATM + gCP. Optimized for gas-phase IR spectra.",
+        "wB97X-3c":  "ωB97X-V range-separated hybrid + vDZP + D4. Near quadruple-ζ quality at double-ζ cost.",
+    }
 
-    def _update_dft_info(self):
-        """Update information display for DFT method."""
-        functional = self.dft_functional_combo.currentText()
-        basis_set = self.dft_basis_set_combo.currentText()
-        dispersion = self.dispersion_combo.currentText()
-        
-        info_text = ""
-        
-        # Skip group separators
-        if functional.startswith("--") or basis_set.startswith("--"):
-            return
-        
-        # Add individual component information first
-        if functional in DFT_FUNCTIONAL_INFO:
-            func_info = DFT_FUNCTIONAL_INFO[functional]
-            # Take first two sentences for more detail
-            sentences = func_info.split('.')[:2]
-            summary = '. '.join(sentences) + '.' if len(sentences) >= 2 else sentences[0] + '.'
-            info_text += f"**{functional} Functional:**\n{summary}\n\n"
-        
-        if basis_set in BASIS_SET_INFO:
-            basis_info = BASIS_SET_INFO[basis_set]
-            # Take first two sentences for more detail
-            sentences = basis_info.split('.')[:2]
-            summary = '. '.join(sentences) + '.' if len(sentences) >= 2 else sentences[0] + '.'
-            info_text += f"**{basis_set} Basis Set:**\n{summary}\n\n"
-        
-        if dispersion and dispersion in DISPERSION_INFO and dispersion != "None":
-            disp_info = DISPERSION_INFO[dispersion]
-            # Take first sentence for dispersion
-            first_sentence = disp_info.split('.')[0] + '.'
-            info_text += f"**{dispersion} Dispersion:**\n{first_sentence}\n\n"
-        
-        # Get combination evaluation
-        evaluation = evaluate_method_combination(functional, basis_set, dispersion)
-        
-        if evaluation:
-            # Add combination assessment
-            info_text += "─" * 50 + "\n"
-            info_text += f"**COMBINATION ASSESSMENT: {evaluation['overall_grade']} ({evaluation['accuracy_level']})**\n"
-            info_text += f"**Cost:** {evaluation['computational_cost']} | **System Size:** {evaluation['system_size_limit']}\n"
-            
-            # Add recommended applications
-            if evaluation['recommended_for']:
-                info_text += f"**Best for:** {', '.join(evaluation['recommended_for'][:3])}\n"
-            
-            # Add warnings if any
-            if evaluation['warnings']:
-                info_text += f"**⚠️ Warnings:** {'; '.join(evaluation['warnings'][:2])}\n"
-            
-            # Add improvement suggestions
-            if evaluation['improvements']:
-                info_text += f"**💡 Suggestions:** {evaluation['improvements'][0]}\n"
-        
-        if not info_text.strip():
-            info_text = f"Evaluating {functional}/{basis_set} combination..."
-        
-        self.dft_info_widget.text_widget.setPlainText(info_text)
-
-    def _update_hf_info(self):
-        """Update information display for HF method."""
-        basis_set = self.hf_basis_set_combo.currentText()
-        
-        if basis_set.startswith("--"):
-            return
-            
-        info_text = ""
-        
-        # Add basis set information
-        if basis_set in BASIS_SET_INFO:
-            info_text += f"**{basis_set} Basis Set:**\n{BASIS_SET_INFO[basis_set]}\n\n"
-        
-        # Add HF-specific information
-        info_text += "**Hartree-Fock Method:**\nHartree-Fock (HF) is a mean-field approximation that neglects electron correlation. "
-        info_text += "It provides a good starting point for post-HF methods like MP2, CCSD(T). "
-        info_text += "Generally less accurate than DFT for most chemical applications but computationally cheaper.\n\n"
-        
-        info_text += "**Recommendations:**\n• Use as reference for post-HF methods\n• Good for systems where correlation is less important\n• Consider DFT for better accuracy at similar cost"
-        
-        self.hf_info_widget.text_widget.setPlainText(info_text)
-
-    def _update_semi_info(self):
-        """Update information display for semiempirical method."""
-        method = self.semiempirical_combo.currentText()
-        
-        info_text = ""
-        
-        if method in SEMIEMPIRICAL_INFO:
-            info_text += f"**{method} Method:**\n{SEMIEMPIRICAL_INFO[method]}\n\n"
-        
-        info_text += "**Semiempirical Methods:**\nSemiempirical methods use experimental data to parameterize simplified quantum mechanical models. "
-        info_text += "They are much faster than ab initio methods but less accurate and transferable.\n\n"
-        
-        info_text += "**Best for:**\n• Large organic molecules\n• Conformational searches\n• Preliminary screening\n• Systems with thousands of atoms"
-        
-        self.semi_info_widget.text_widget.setPlainText(info_text)
-
-    def _update_xtb_info(self):
-        """Update information display for xTB method."""
-        method = self.xtb_combo.currentText()
-        
-        info_text = ""
-        
-        if method in XTB_INFO:
-            info_text += f"**{method} Method:**\n{XTB_INFO[method]}\n\n"
-        
-        info_text += "**Extended Tight-Binding (xTB):**\nModern semiempirical methods with improved accuracy over traditional approaches. "
-        info_text += "Include dispersion, halogen bonding, and other non-covalent interactions.\n\n"
-        
-        info_text += "**Best for:**\n• Very large systems (>1000 atoms)\n• Conformational sampling\n• Screening calculations\n• Systems with non-covalent interactions"
-        
-        self.xtb_info_widget.text_widget.setPlainText(info_text)
+    def _update_composite_desc(self, method_name):
+        desc = self._COMPOSITE_DESCRIPTIONS.get(method_name, "")
+        self.composite_desc_label.setText(desc)
 
     def _on_method_changed(self, method):
         if method == "DFT":
             self.method_stack.setCurrentWidget(self.dft_pane)
-            self._update_dft_info()  # Update info when switching to DFT
         elif method == "HF":
             self.method_stack.setCurrentWidget(self.hf_pane)
-            self._update_hf_info()  # Update info when switching to HF
-        elif method == "Semiempirical":
+        elif method == "Semi-Empirical":
             self.method_stack.setCurrentWidget(self.semi_pane)
-            self._update_semi_info()  # Update info when switching to Semi
         elif method == "xTB":
             self.method_stack.setCurrentWidget(self.xtb_pane)
-            self._update_xtb_info()  # Update info when switching to xTB
+        elif method == "Composite (3c)":
+            self.method_stack.setCurrentWidget(self.composite_pane)
         else:
             self.method_stack.setCurrentWidget(self.no_options_pane)

@@ -16,134 +16,174 @@ JOB_TYPES = {
     "GOAT": "GOAT"
 }
 
-METHODS = ["DFT", "HF", "Semiempirical", "xTB"]
+# ORCA 6.1 Composite (3c) methods — self-contained, no basis/functional needed
+COMPOSITE_METHODS = [
+    "HF-3c",       # HF + MINIX + D3BJ + gCP — smallest/fastest
+    "B97-3c",      # B97/def2-mTZVP + D3BJ(ATM) + SRB
+    "r2SCAN-3c",   # r2SCAN/def2-mTZVPP + D4 + gCP — "Swiss Army Knife"
+    "PBEh-3c",     # PBEh/def2-mSVP + D3BJ + gCP
+    "B3LYP-3c",    # B3LYP/def2-mSVP + D3BJ(ATM) + gCP
+    "wB97X-3c",    # wB97X-V/vDZP + D4 — near QZ quality
+]
+
+# gCP levels per ORCA 6.1 manual Table 2.50
+# Key = display label, Value = (HF_keyword, DFT_keyword)
+# None means not supported for that method type
+GCP_LEVELS = {
+    "None":         (None,            None),
+    "MINIS":        ("HF/MINIS",      "DFT/MINIS"),
+    "SV":           ("HF/SV",         "DFT/SV"),
+    "6-31G(d)":     ("HF/631GD",      "DFT/631GD"),
+    "6-31G(d)+LANL":"",               # DFT only — handled in tab
+    "def2-SV(P)":   (None,            "DFT/SV(P)"),
+    "def2-SVP":     ("HF/SVP",        "DFT/SVP"),
+    "def2-TZVP":    ("HF/TZ",         "DFT/TZ"),
+}
+
+# For the dropdown we separate HF and DFT entries cleanly
+GCP_HF_LEVELS = [
+    "None",
+    "HF/MINIS",
+    "HF/SV",
+    "HF/631GD",
+    "HF/SVP",
+    "HF/TZ",
+]
+
+GCP_DFT_LEVELS = [
+    "None",
+    "DFT/MINIS",
+    "DFT/SV",
+    "DFT/631GD",
+    "DFT/LANL",
+    "DFT/SV(P)",
+    "DFT/SVP",
+    "DFT/TZ",
+]
+
+# Compound workflow presets
+# Each preset is a list of step dicts with keys:
+#   job_type, method_line, geometry_mode, geometry_ref, extra_blocks, note
+COMPOUND_PRESETS = {
+    "Blank": [],
+    "Opt -> SP (low to high level)": [
+        {
+            "label": "Geometry Optimization",
+            "job_type": "Opt",
+            "method_line": "B3LYP D3BJ def2-SVP",
+            "geometry_mode": "inline",
+            "geometry_ref": 0,
+            "extra_blocks": "",
+            "note": "Step 1: Optimize geometry at an affordable level",
+        },
+        {
+            "label": "Single Point (high level)",
+            "job_type": "SP",
+            "method_line": "DLPNO-CCSD(T) def2-TZVPP TightSCF",
+            "geometry_mode": "previous",
+            "geometry_ref": 0,
+            "extra_blocks": "",
+            "note": "Step 2: Single point on optimized geometry at high level",
+        },
+    ],
+    "Opt + Freq": [
+        {
+            "label": "Geometry Optimization",
+            "job_type": "Opt",
+            "method_line": "B3LYP D3BJ def2-SVP",
+            "geometry_mode": "inline",
+            "geometry_ref": 0,
+            "extra_blocks": "",
+            "note": "Step 1: Optimize the geometry",
+        },
+        {
+            "label": "Frequency Analysis",
+            "job_type": "Freq",
+            "method_line": "B3LYP D3BJ def2-SVP",
+            "geometry_mode": "previous",
+            "geometry_ref": 0,
+            "extra_blocks": "",
+            "note": "Step 2: Compute vibrational frequencies on optimized structure",
+        },
+    ],
+    "Opt + Freq + SP (thermochemistry)": [
+        {
+            "label": "Geometry Optimization",
+            "job_type": "Opt",
+            "method_line": "r2SCAN-3c",
+            "geometry_mode": "inline",
+            "geometry_ref": 0,
+            "extra_blocks": "",
+            "note": "Step 1: Optimize with r2SCAN-3c",
+        },
+        {
+            "label": "Frequency Analysis",
+            "job_type": "Freq",
+            "method_line": "r2SCAN-3c",
+            "geometry_mode": "previous",
+            "geometry_ref": 0,
+            "extra_blocks": "",
+            "note": "Step 2: Frequencies (zero-point energy, thermochemistry)",
+        },
+        {
+            "label": "Single Point (high accuracy)",
+            "job_type": "SP",
+            "method_line": "DLPNO-CCSD(T) def2-TZVPP TightSCF",
+            "geometry_mode": "previous",
+            "geometry_ref": 0,
+            "extra_blocks": "",
+            "note": "Step 3: High-level single point for accurate energy",
+        },
+    ],
+    "TS Search + IRC": [
+        {
+            "label": "Transition State Search",
+            "job_type": "OptTS",
+            "method_line": "B3LYP D3BJ def2-SVP",
+            "geometry_mode": "inline",
+            "geometry_ref": 0,
+            "extra_blocks": '%geom\n  Calc_Hess true\n  MaxIter 50\nend',
+            "note": "Step 1: Locate transition state",
+        },
+        {
+            "label": "IRC Calculation",
+            "job_type": "IRC",
+            "method_line": "B3LYP D3BJ def2-SVP",
+            "geometry_mode": "previous",
+            "geometry_ref": 0,
+            "extra_blocks": "",
+            "note": "Step 2: Intrinsic reaction coordinate from the TS",
+        },
+    ],
+}
+
+METHODS = ["DFT", "HF", "Semi-Empirical", "xTB"]
 
 DFT_FUNCTIONALS = {
-    "Local (LDA)": [
-        "HFS", "LDA", "LSD", "VWN", "VWN5", "VWN3", "PWLDA"
-    ],
-    "GGA": [
-        "BP86", "BLYP", "OLYP", "GLYP", "XLYP", "PW91", "MPWPW", "MPWLYP", 
-        "PBE", "RPBE", "REVPBE", "RPW86PBE", "PWP", "B97-3C"
-    ],
-    "Meta-GGA": [
-        "B97M-V", "B97M-D3BJ", "B97M-D4", "SCANFUNC", "RSCAN", "R2SCAN", 
-        "M06L", "TPSS", "REVTPSS", "R2SCAN-3C"
-    ],
-    "Global Hybrid": [
-        "B1LYP", "B3LYP", "B3LYP/G", "O3LYP", "X3LYP", "B1P86", "B3P86", 
-        "B3PW91", "PW1PW", "MPW1PW", "MPW1LYP", "PBE0", "REVPBE0", "REVPBE38", 
-        "BHANDHLYL", "M06", "M062X", "PW6B95", "TPSSH", "TPSS0", "R2SCANH", 
-        "R2SCAN0", "R2SCAN50", "PBEH-3C", "B3LYP-3C"
-    ],
-    "Range-Separated Hybrid": [
-        "WB97", "WB97X", "WB97X-V", "WB97X-D3", "WB97X-D3BJ", "WB97X-D4", 
-        "WB97X-D4REV", "CAM-B3LYP", "LC-BLYP", "LC-PBE", "WB97M-V", 
-        "WB97M-D3BJ", "WB97M-D4", "WB97M-D4REV", "WR2SCAN", "WB97X-3C"
-    ],
-    "Global Double-Hybrid": [
-        "DSD-BLYP", "DSD-BLYP/2013", "DSD-PBEP86", "DSD-PBEP86/2013", 
-        "DSD-PBEB95", "B2PLYP", "mPW2PLYP", "B2GP-PLYP", "B2K-PLYP", 
-        "B2T-PLYP", "B2NC-PLYP", "PWPB95", "PBE-QIDH", "PBE0-DH", 
-        "REVDSD-PBEP86/2021", "REVDSD-PBEP86-D4/2021", "REVDOD-PBEP86/2021", 
-        "REVDOD-PBEP86-D4/2021"
-    ],
-    "Range-Separated Double-Hybrid": [
-        "WB97M(2)", "WB97X-2", "WPR2SCAN50", "RSX-QIDH", "RSX-0DH", "WB2PLYP", 
-        "WB2GP-PLYP", "WB88PP86", "WPBEPP86", "SCS/SOS-WB2PLYP", "SCS-WB2GP-PLYP", 
-        "SOS-WB2GP-PLYP", "SCS-RSX-QIDH", "SOS-RSX-QIDH", "SCS-WB88PP86", 
-        "SOS-WB88PP86", "SCS-WPBEPP86", "SOS-WPBEPP86"
-    ]
+    "Hybrid": ["B3LYP", "PBE0", "TPSSh", "HSE06", "CAM-B3LYP", "wB97X-D3"],
+    "GGA": ["BP86", "PBE", "revPBE", "B97-D3"],
+    "Meta-GGA": ["TPSS", "revTPSS", "M06-L", "SCAN"],
+    "Double-Hybrid": ["B2PLYP", "DSD-PBEP86-D3"]
 }
 
 BASIS_SETS = {
-    "Pople": [
-        "STO-3G", "3-21G", "3-21GSP", "4-22GSP", "6-31G", "6-31G*", "6-31G**", 
-        "6-31G(d)", "6-31G(d,p)", "6-31G(2d)", "6-31G(2d,p)", "6-31G(2d,2p)", 
-        "6-31G(2df)", "6-31G(2df,2p)", "6-31G(2df,2pd)", "6-31+G*", "6-31+G**", 
-        "6-31+G(d)", "6-31+G(d,p)", "6-31+G(2d)", "6-31+G(2d,p)", "6-31+G(2d,2p)", 
-        "6-31+G(2df)", "6-31+G(2df,2p)", "6-31+G(2df,2pd)", "6-31++G**", 
-        "6-31++G(d,p)", "6-31++G(2d,p)", "6-31++G(2d,2p)", "6-31++G(2df,2p)", 
-        "6-31++G(2df,2pd)", "6-311G", "6-311G*", "6-311G**", "6-311G(d)", 
-        "6-311G(d,p)", "6-311G(2d)", "6-311G(2d,p)", "6-311G(2d,2p)", 
-        "6-311G(2df)", "6-311G(2df,2p)", "6-311G(2df,2pd)", "6-311G(3df)", 
-        "6-311G(3df,3pd)", "6-311+G*", "6-311+G**", "6-311+G(d)", "6-311+G(d,p)", 
-        "6-311+G(2d)", "6-311+G(2d,p)", "6-311+G(2d,2p)", "6-311+G(2df)", 
-        "6-311+G(2df,2p)", "6-311+G(2df,2pd)", "6-311+G(3df)", "6-311+G(3df,2p)", 
-        "6-311+G(3df,3pd)", "6-311++G**", "6-311++G(d,p)", "6-311++G(2d,p)", 
-        "6-311++G(2d,2p)", "6-311++G(2df,2p)", "6-311++G(2df,2pd)", "6-311++G(3df,3pd)", 
-        "m6-31G", "m6-31G*"
-    ],
-    "Karlsruhe def2": [
-        "def2-SVP", "def2-SV(P)", "def2-TZVP", "def2-TZVP(-f)", "def2-TZVPP", 
-        "def2-QZVP", "def2-QZVPP", "def2-SVPD", "def2-TZVPD", "def2-TZVPPD", 
-        "def2-QZVPD", "def2-QZVPPD", "ma-def2-SVP", "ma-def2-SV(P)", "ma-def2-mSVP", 
-        "ma-def2-TZVP", "ma-def2-TZVP(-f)", "ma-def2-TZVPP", "ma-def2-QZVPP"
-    ],
-    "Correlation-Consistent (Dunning)": [
-        "cc-pVDZ", "cc-pVTZ", "cc-pVQZ", "cc-pV5Z", "cc-pV6Z", "aug-cc-pVDZ", 
-        "aug-cc-pVTZ", "aug-cc-pVQZ", "aug-cc-pV5Z", "aug-cc-pV6Z", "cc-pVD(+d)Z", 
-        "cc-pVT(+d)Z", "cc-pVQ(+d)Z", "cc-pV5(+d)Z", "aug-cc-pVD(+d)Z", 
-        "aug-cc-pVT(+d)Z", "aug-cc-pVQ(+d)Z", "aug-cc-pV5(+d)Z", "aug-cc-pV6(+d)Z", 
-        "apr-cc-pV(Q+d)Z", "may-cc-pV(T+d)Z", "may-cc-pV(Q+d)Z", "jun-cc-pV(D+d)Z", 
-        "jun-cc-pV(T+d)Z", "jun-cc-pV(Q+d)Z", "jul-cc-pV(D+d)Z", "jul-cc-pV(T+d)Z", 
-        "jul-cc-pV(Q+d)Z", "maug-cc-pV(D+d)Z", "maug-cc-pV(T+d)Z", "maug-cc-pV(Q+d)Z", 
-        "cc-pCVDZ", "cc-pCVTZ", "cc-pCVQZ", "cc-pCV5Z", "cc-pCV6Z", "aug-cc-pCVDZ", 
-        "aug-cc-pCVTZ", "aug-cc-pCVQZ", "aug-cc-pCV5Z", "aug-cc-pCV6Z"
-    ],
-    "Jensen (Polarization-Consistent)": [
-        "pc-0", "pc-1", "pc-2", "pc-3", "pc-4", "aug-pc-0", "aug-pc-1", "aug-pc-2", 
-        "aug-pc-3", "aug-pc-4", "pcseg-0", "pcseg-1", "pcseg-2", "pcseg-3", "pcseg-4", 
-        "aug-pcseg-0", "aug-pcseg-1", "aug-pcseg-2", "aug-pcseg-3", "aug-pcseg-4", 
-        "pcSseg-0", "pcSseg-1", "pcSseg-2", "pcSseg-3", "pcSseg-4", "aug-pcSseg-0", 
-        "aug-pcSseg-1", "aug-pcSseg-2", "aug-pcSseg-3", "aug-pcSseg-4", "pcJ-0", 
-        "pcJ-1", "pcJ-2", "pcJ-3", "pcJ-4", "aug-pcJ-0", "aug-pcJ-1", "aug-pcJ-2", 
-        "aug-pcJ-3", "aug-pcJ-4", "pcH-1", "pcH-2", "pcH-3", "pcH-4", "aug-pcH-1", 
-        "aug-pcH-2", "aug-pcH-3", "aug-pcH-4", "pcX-1", "pcX-2", "pcX-3", "pcX-4", 
-        "aug-pcX-1", "aug-pcX-2", "aug-pcX-3", "aug-pcX-4"
-    ],
-    "Atomic Natural Orbitals (ANO)": [
-        "ANO-SZ", "ANO-pVDZ", "ANO-pVTZ", "ANO-pVQZ", "ANO-pV5Z", "ANO-pV6Z", 
-        "aug-ANO-pVDZ", "aug-ANO-pVTZ", "aug-ANO-pVQZ", "aug-ANO-pV5Z", 
-        "saug-ANO-pVDZ", "saug-ANO-pVTZ", "saug-ANO-pVQZ", "saug-ANO-pV5Z"
-    ],
-    "Relativistic (DKH/ZORA)": [
-        "DKH-SV(P)", "DKH-SVP", "DKH-TZV(P)", "DKH-TZVP", "DKH-TZVPP", "DKH-QZVP", 
-        "DKH-QZVPP", "ZORA-SV(P)", "ZORA-SVP", "ZORA-TZV(P)", "ZORA-TZVP", 
-        "ZORA-TZVPP", "ZORA-QZVP", "ZORA-QZVPP", "DKH-def2-SVP", "DKH-def2-SV(P)", 
-        "DKH-def2-TZVP", "DKH-def2-TZVP(-f)", "DKH-def2-TZVPP", "DKH-def2-QZVPP", 
-        "ZORA-def2-SVP", "ZORA-def2-SV(P)", "ZORA-def2-TZVP", "ZORA-def2-TZVP(-f)", 
-        "ZORA-def2-TZVPP", "ZORA-def2-QZVPP", "ma-DKH-def2-SVP", "ma-DKH-def2-SV(P)", 
-        "ma-DKH-def2-TZVP", "ma-DKH-def2-TZVP(-f)", "ma-DKH-def2-TZVPP", 
-        "ma-DKH-def2-QZVPP", "ma-ZORA-def2-SVP", "ma-ZORA-def2-SV(P)", 
-        "ma-ZORA-def2-TZVP", "ma-ZORA-def2-TZVP(-f)", "ma-ZORA-def2-TZVPP", 
-        "ma-ZORA-def2-QZVPP"
-    ],
-    "SARC (Heavy Elements)": [
-        "SARC-DKH-SVP", "SARC-DKH-TZVP", "SARC-DKH-TZVPP", "SARC-ZORA-SVP", 
-        "SARC-ZORA-TZVP", "SARC-ZORA-TZVPP", "SARC2-DKH-QZV", "SARC2-ZORA-QZV"
-    ],
-    "Effective Core Potentials": [
-        "LANL2MB", "LANL2DZ", "CRENBS", "CRENBL", "SDD", "def2-ECP"
-    ]
+    "Pople": ["6-31G(d)", "6-311G(d,p)", "6-311++G(2d,2p)"],
+    "Dunning": ["cc-pVDZ", "aug-cc-pVDZ", "cc-pVTZ", "aug-cc-pVTZ"],
+    "Karlsruhe": ["def2-SVP", "def2-TZVP", "def2-QZVP"]
 }
 
 SEMIEMPIRICAL_METHODS = {
     "AM1": "AM1",
     "PM3": "PM3",
     "MNDO": "MNDO",
-    "ZINDO/1": "ZINDO/1",
-    "ZINDO/2": "ZINDO/2",
-    "ZINDO/S": "ZINDO/S",
-    "ZNDDO/1": "ZNDDO/1",
-    "ZNDDO/2": "ZNDDO/2"
+    "OM3": "OM3",
+    "PM7": "PM7",
+    "GFN2-xTB": "GFN2-xTB"
 }
 
 XTB_METHODS = {
-    "GFN0-xTB": "GFN0-xTB",
     "GFN1-xTB": "GFN1-xTB",
-    "GFN2-xTB": "GFN2-xTB",
-    "GFN-FF": "GFN-FF"
+    "GFN2-xTB": "GFN2-xTB"
 }
 
 SOLVATION_MODELS = {

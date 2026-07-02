@@ -256,11 +256,11 @@ class MethodTab(QWidget):
             
         # Format grade with colors
         grade = eval_data.get("overall_grade", "C")
-        grade_color = "black"
-        if grade.startswith("A"): grade_color = "green"
-        elif grade.startswith("B"): grade_color = "blue"
-        elif grade.startswith("C"): grade_color = "orange"
-        else: grade_color = "red"
+        grade_color = "#e0e0e0" # default light gray
+        if grade.startswith("A"): grade_color = "#51cf66" # bright green
+        elif grade.startswith("B"): grade_color = "#4db8ff" # bright blue
+        elif grade.startswith("C"): grade_color = "#fcc419" # yellow/orange
+        else: grade_color = "#ff6b6b" # light red
         
         self.eval_grade_label.setText(f"<b style='color:{grade_color}; font-size:14px'>{grade}</b>")
         self.eval_cost_label.setText(eval_data.get("computational_cost", ""))
@@ -269,12 +269,12 @@ class MethodTab(QWidget):
         
         warnings = eval_data.get("warnings", [])
         if warnings:
-            self.eval_warnings_label.setText(f"<span style='color:red'>• " + "<br>• ".join(warnings) + "</span>")
+            self.eval_warnings_label.setText(f"<span style='color:#ff6b6b'>• " + "<br>• ".join(warnings) + "</span>")
         else:
-            self.eval_warnings_label.setText("<span style='color:green'>None</span>")
+            self.eval_warnings_label.setText("<span style='color:#51cf66'>None</span>")
             
         improvements = eval_data.get("improvements", [])
         if improvements:
-            self.eval_improvements_label.setText(f"<span style='color:blue'>• " + "<br>• ".join(improvements) + "</span>")
+            self.eval_improvements_label.setText(f"<span style='color:#4db8ff'>• " + "<br>• ".join(improvements) + "</span>")
         else:
             self.eval_improvements_label.setText("None")

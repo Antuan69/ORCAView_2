@@ -1,4 +1,4 @@
-# ORCAView v2.4
+# ORCAView v3.0
 
 A modern graphical user interface (GUI) for the [ORCA Quantum Chemistry Program](https://orcaforum.kofo.mpg.de/). ORCAView simplifies the process of creating, running, and analyzing ORCA calculations with a professional, feature-rich interface.
 
@@ -24,7 +24,23 @@ A modern graphical user interface (GUI) for the [ORCA Quantum Chemistry Program]
 - **Ketcher Molecular Editor:** Draw molecules in a 2D editor and import them directly into the coordinates tab. The editor is launched via the "Draw Molecule (Ketcher)" button.
 - **Portable Builds:** Includes a PyInstaller script to create a standalone, portable version for Windows.
 
-## What's New in v2.4
+## What's New in v3.0
+
+### 🧪 **Compound Workflow Builder**
+- **Multi-Step Jobs:** Create complex `%Compound` multi-step calculations directly from the UI.
+- **Visual Method Builder:** Point-and-click keyword construction using built-in menus rather than manual typing.
+- **Fragment & Geometry Controls:** Seamlessly manage coordinate step modes (e.g., specific fragment updates, new xyz inputs, or reading previous steps).
+
+### ⚡ **Modern Methods & Corrections**
+- **Composite Methods (3c):** A dedicated pane for the latest composite methods (e.g., r²SCAN-3c, B97-3c, HF-3c) with built-in descriptions and recommendations.
+- **gCP Support:** Added Geometrical Counterpoise (gCP) correction dropdowns for both DFT and HF methods to mitigate BSSE when using smaller basis sets.
+
+### 🧠 **Intelligent Evaluation UI Integration**
+- **Live Assessment:** The intelligent evaluation logic is now fully wired into the Method Tab UI.
+- **Real-Time Feedback:** See color-coded letter grades (A+ to D), accuracy levels, warnings, and upgrade recommendations update live as you select different Functionals, Basis Sets, and Dispersion corrections.
+- **Optimized Dark Theme:** High-contrast pastel color coding for warnings (red) and recommendations (blue) ensures readability across environments.
+
+## Previous Updates (v2.4)
 
 ### 🧠 **Intelligent Method Combination Evaluation System**
 - **Smart Assessment:** Real-time evaluation of DFT functional + basis set + dispersion combinations with letter grades (A+ to D)
